@@ -24,14 +24,28 @@ describe('isReminderDue', () => {
 
 describe('parseAlertsTo', () => {
   it('is disabled when empty', () => {
-    assert.equal(parseAlertsTo(undefined), undefined);
-    assert.equal(parseAlertsTo('  '), undefined);
+    assert.deepEqual(parseAlertsTo(undefined), []);
+    assert.deepEqual(parseAlertsTo('  '), []);
   });
 
-  it('accepts one address and refuses anything else', () => {
-    assert.equal(parseAlertsTo(' operateur@example.test '), 'operateur@example.test');
-    assert.throws(() => parseAlertsTo('operateur@example'), /ALERTS_TO must be one email address/);
-    assert.throws(() => parseAlertsTo('a@example.test, b@example.test'), /ALERTS_TO/);
+  it('accepts one address, or several separated by commas', () => {
+    assert.deepEqual(parseAlertsTo(' operateur@example.test '), ['operateur@example.test']);
+    assert.deepEqual(parseAlertsTo('a@example.test, b@example.test ,c@example.test'), [
+      'a@example.test',
+      'b@example.test',
+      'c@example.test',
+    ]);
+  });
+
+  it('refuses the whole list when one entry is not an address, naming its position but not its value', () => {
+    for (const raw of ['operateur@example', 'a@example.test, operateur', 'a@example.test,', 'a@example.test; b@example.test']) {
+      assert.throws(
+        () => parseAlertsTo(raw),
+        (err: Error) => /ALERTS_TO/.test(err.message) && !/operateur|example/.test(err.message),
+        raw,
+      );
+    }
+    assert.throws(() => parseAlertsTo('a@example.test, operateur'), /entry 2 /);
   });
 });
 

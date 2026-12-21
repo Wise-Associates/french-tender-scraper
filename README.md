@@ -245,7 +245,8 @@ rows from `tender_analyses`; the next run picks them up. Design rationale:
 ## Operator alerts
 
 Set `ALERTS_TO` to the address that should hear about problems only a person
-can fix:
+can fix, or to several addresses separated by commas
+(`a@example.fr,b@example.fr`):
 
 | Alert | Sent when | What to do |
 |---|---|---|
@@ -265,8 +266,11 @@ The first occurrence is emailed at once, then one reminder a day (at most
 every 20 hours) while the problem lasts; once a run works again the alert is
 cleared, so the next occurrence is emailed at once. The state lives in the
 `operator_alerts` table. Emails use the `SMTP_*` and `MAIL_FROM` settings
-(any recipient domain). A failed email is logged and retried at the next run;
-it never fails the run. Empty `ALERTS_TO`: alerts are only logged. Set it
+(any recipient domain). One email goes to all the addresses, listed in `To:`.
+If the SMTP server refuses some of them, the others still get it, the alert
+counts as sent and the log says how many were refused; an entry that is not an
+email address stops the startup. A failed email is logged and retried at the
+next run; it never fails the run. Empty `ALERTS_TO`: alerts are only logged. Set it
 where `SCRAPE_CRON` runs (the VPS): a local run with it set would email too.
 Rationale: [docs/adr/0005-operator-alert-emails.md](docs/adr/0005-operator-alert-emails.md).
 
