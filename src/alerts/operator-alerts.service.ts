@@ -8,18 +8,25 @@ import { AlertKind, isReminderDue, OperatorAlert, parseAlertsTo } from './operat
 
 const SMTP_KEYS = ['SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASSWORD', 'MAIL_FROM'] as const;
 
-/** Sends one alert over its own SMTP connection (alerts are rare). */
+/**
+ * Sends one alert, to every address at once, over its own SMTP connection
+ * (alerts are rare). Resolves with the number of addresses the SMTP server
+ * refused; rejects when it refused them all.
+ */
 @Injectable()
 export class AlertMailer {
-  async send(config: SmtpConfig, to: string, alert: OperatorAlert): Promise<void> {
+  async send(config: SmtpConfig, to: readonly string[], alert: OperatorAlert): Promise<number> {
     const transport = nodemailer.createTransport(smtpTransportOptions(config));
     try {
       const info = await transport
-        .sendMail({ from: config.MAIL_FROM, to, subject: alert.subject, text: alert.text })
+        .sendMail({ from: config.MAIL_FROM, to: [...to], subject: alert.subject, text: alert.text })
         .catch((error: unknown) => {
           throw explainSmtpError(error);
         });
-      if ((info.rejected ?? []).length > 0) throw new Error('The SMTP server refused ALERTS_TO: check the address.');
+      const refused = (info.rejected ?? []).length;
+      // nodemailer already rejects when every recipient is refused; this keeps an alert nobody received from counting as sent.
+      if (refused >= to.length) throw new Error('The SMTP server refused every ALERTS_TO address: check them.');
+      return refused;
     } finally {
       transport.close();
     }
@@ -29,12 +36,12 @@ export class AlertMailer {
 /**
  * Emails ALERTS_TO when something only a person can fix blocks the scraper
  * (ADR 0005): first occurrence at once, then a reminder at most every
- * REMINDER_INTERVAL_MS while it lasts. The address is never logged.
+ * REMINDER_INTERVAL_MS while it lasts. The addresses are never logged.
  */
 @Injectable()
 export class OperatorAlertsService {
   private readonly logger = new Logger(OperatorAlertsService.name);
-  private readonly to?: string;
+  private readonly to: readonly string[];
 
   constructor(
     private readonly repository: TendersRepository,
@@ -43,7 +50,7 @@ export class OperatorAlertsService {
   ) {
     // Validated at startup: a typo must not silently disable the alerts.
     this.to = parseAlertsTo(config.get<string>('ALERTS_TO'));
-    if (!this.to) this.logger.warn('ALERTS_TO is empty: expired sessions and Claude credit problems are only logged');
+    if (this.to.length === 0) this.logger.warn('ALERTS_TO is empty: expired sessions and Claude credit problems are only logged');
   }
 
   /**
@@ -51,16 +58,23 @@ export class OperatorAlertsService {
    * not be sent is not recorded, so the next run tries again.
    */
   async raise(alert: OperatorAlert, now: Date): Promise<void> {
-    if (!this.to) {
+    if (this.to.length === 0) {
       this.logger.warn(`Alert "${alert.subject}" not emailed: ALERTS_TO is empty`);
       return;
     }
     try {
       if (!isReminderDue(this.repository.alertLastSentAt(alert.kind), now)) return;
       const smtp = parseSmtpConfig(Object.fromEntries(SMTP_KEYS.map((key) => [key, this.config.get<string>(key)])));
-      await this.mailer.send(smtp, this.to, alert);
+      const refused = await this.mailer.send(smtp, this.to, alert);
+      // Recorded even when some addresses were refused: the others received it and must not get it again at every run.
       this.repository.markAlertSent(alert.kind, now.toISOString());
-      this.logger.log(`Alert "${alert.subject}" emailed to ALERTS_TO`);
+      if (refused > 0) {
+        this.logger.error(
+          `Alert "${alert.subject}" emailed, but the SMTP server refused ${refused} of the ${this.to.length} ALERTS_TO addresses: check them`,
+        );
+      } else {
+        this.logger.log(`Alert "${alert.subject}" emailed to ALERTS_TO`);
+      }
     } catch (err) {
       // The SMTP server's refusal usually quotes the recipient: keep ALERTS_TO out of the logs.
       this.logger.error(`Alert "${alert.subject}" not emailed, retried at the next run: ${maskContactDetails(message(err))}`);

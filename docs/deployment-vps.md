@@ -141,7 +141,9 @@ MBC_STATUS_TOKEN='<same value as SCRAPER_STATUS_TOKEN in /etc/mybestconsultant/a
 - Do not set `DATA_DIR`, `SESSIONS_DIR` or `DEBUG_SCRAPER` (fixed by `deploy/compose.yml`).
 - Every other site is disabled: only Partenaire GC is meant to run here.
 - `ALERTS_TO`: who is emailed when the Partenaire GC session expires or Claude has a credit problem (README,
-  « Operator alerts »). An invalid address stops the startup (previous version put back).
+  « Operator alerts »). One address, or several separated by commas: `'a@wise-associates.fr,b@gmail.com'`. An
+  invalid entry stops the startup (previous version put back). Versions deployed before 2026-12-21 accept one
+  address only: deploy a newer version before listing several, or `restart` fails and the scraper stays stopped.
 - `OPENAI_API_KEY`: used only while Claude refuses for a credit problem (ADR 0004).
 - `MBC_STATUS_URL` / `MBC_STATUS_TOKEN`: the Partenaire GC session state, shown as a red banner on MyBestConsultant's
   `/admin/candidats` (ADR 0006). Set them once MyBestConsultant has the `scraper_status` collection and

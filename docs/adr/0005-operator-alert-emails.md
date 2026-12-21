@@ -17,7 +17,8 @@ Until now both were visible only in the run results and container logs.
 
 ## Decision
 
-- An alert email goes to `ALERTS_TO` (one address, validated at startup;
+- An alert email goes to `ALERTS_TO` (one address — several since the
+  2026-12-21 addendum below —, validated at startup;
   empty disables the emails, which are then only logged) with the
   `SMTP_*` / `MAIL_FROM` settings of the AO sending, without its
   same-domain rule.
@@ -42,3 +43,18 @@ Until now both were visible only in the run results and container logs.
 - Up to one email per problem per day; at most two kinds today.
 - The alert address is personal data of the operator: it lives in the
   server's settings only and is never logged.
+
+## Addendum (2026-12-21): several addresses
+
+- `ALERTS_TO` takes one address or several separated by commas. Every entry
+  is checked at startup; one that is not an email address stops the startup,
+  and the error names its position, not its value (personal data).
+- One email goes to all the addresses, listed in `To:`: the recipients are the
+  operators of the same scraper and see who else was told.
+- If the SMTP server refuses some addresses and accepts others, the alert
+  counts as sent, so those who received it do not get it again at every run;
+  the log says how many addresses were refused (not which ones). If it
+  refuses them all, nothing is recorded and the next run tries again, as
+  before.
+- Older versions accept one address only: a list in `scraper.env` must wait
+  until a version with this change is deployed.

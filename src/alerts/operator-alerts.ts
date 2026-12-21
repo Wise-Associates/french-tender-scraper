@@ -33,14 +33,22 @@ export function isReminderDue(lastSentAt: string | null, now: Date): boolean {
   return now.getTime() - last >= REMINDER_INTERVAL_MS;
 }
 
-/** ALERTS_TO: empty means no alert email; anything else must be one address (checked at startup). */
-export function parseAlertsTo(raw: string | undefined): string | undefined {
+/**
+ * ALERTS_TO: addresses separated by commas; empty (no address) means no alert
+ * email. Checked at startup: one bad entry refuses the whole list, and the
+ * error names its position only, since the addresses are personal data.
+ */
+export function parseAlertsTo(raw: string | undefined): string[] {
   const value = raw?.trim();
-  if (!value) return undefined;
-  if (!z.email().safeParse(value).success) {
-    throw new Error('ALERTS_TO must be one email address (or empty to disable alert emails)');
+  if (!value) return [];
+  const addresses = value.split(',').map((entry) => entry.trim());
+  const bad = addresses.findIndex((address) => !z.email().safeParse(address).success);
+  if (bad !== -1) {
+    throw new Error(
+      `ALERTS_TO entry ${bad + 1} is not an email address: list addresses separated by commas (or leave it empty to disable alert emails)`,
+    );
   }
-  return value;
+  return addresses;
 }
 
 const parisDate = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'full', timeStyle: 'short' });
